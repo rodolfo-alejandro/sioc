@@ -586,6 +586,13 @@ def relaciones():
                 localidades=mf['localidades'],
                 max_rows=limit,
             )
+        elif _gprs_sin_filtro(caso_id_effective, sujeto_id, carga_id, mf['sujeto_ids'],
+                              mf['carga_ids'], numero_raw, mf['numeros'], mf['imeis']):
+            flash(
+                'Para ver relaciones GPRS elija un caso, sujeto, carga, número o IMEI. '
+                'Sin ese filtro la consulta sería demasiado pesada para el servidor.',
+                'warning',
+            )
         else:
             rows = _query_relaciones_gprs(
                 fecha_desde=fecha_desde,
@@ -1953,6 +1960,20 @@ def _query_relaciones_voz(fecha_desde, fecha_hasta, hora_desde_hm, hora_hasta_hm
     return q.all()
 
 
+def _gprs_sin_filtro(caso_id=None, sujeto_id=None, carga_id=None, sujeto_ids=None,
+                     carga_ids=None, numero_filtro=None, numeros=None, imeis=None) -> bool:
+    """
+    True si no hay un filtro que acote la tabla GPRS (caso, sujeto, carga, número o IMEI).
+    Fecha/provincia/localidad no alcanzan: no tienen índice y la consulta seguiría
+    recorriendo millones de filas.
+    """
+    return not (
+        caso_id or sujeto_id or carga_id or sujeto_ids or carga_ids
+        or (numero_filtro and str(numero_filtro).strip())
+        or numeros or imeis
+    )
+
+
 def _query_relaciones_gprs(fecha_desde, fecha_hasta, hora_desde_hm, hora_hasta_hm,
                            sujeto_id=None, carga_id=None, caso_id=None, numero_filtro=None,
                            sujeto_ids=None, carga_ids=None, numeros=None, imeis=None,
@@ -1974,6 +1995,11 @@ def _query_relaciones_gprs(fecha_desde, fecha_hasta, hora_desde_hm, hora_hasta_h
     imeis = [str(x).strip() for x in (imeis or []) if str(x).strip()]
     provincias = [str(x).strip().lower() for x in (provincias or []) if str(x).strip()]
     localidades = [str(x).strip().lower() for x in (localidades or []) if str(x).strip()]
+
+    # Sin filtro que acote la tabla, esta consulta recorre toda sabana_trafico_gprs.
+    if _gprs_sin_filtro(caso_id, sujeto_id, carga_id, sujeto_ids, carga_ids,
+                        numero_filtro, numeros_m, imeis):
+        return []
 
     qc = _cargas_query_accessible().filter(
         CargaLlamada.unidad_id == current_user.unidad_id,
